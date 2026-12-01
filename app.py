@@ -1,35 +1,57 @@
-from flask import Flask, request, jsonify
+from flask import Flask, jsonify, render_template, request
+
+import services
+from constants import VALID_MODES
+from processing import run_mode
 
 app = Flask(__name__)
-students = []
+
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+
+@app.route("/students", methods=["GET"])
+def get_students():
+    return jsonify(services.list_students()), 200
+
 
 @app.route("/students", methods=["POST"])
-def add():
-    d = request.get_json()
-    if d["mark"] < 0 or d["mark"] > 100:
-        return jsonify({"error": "bad mark"}), 400
-    if d["mark"] >= 90:
-        g = "A"
-    elif d["mark"] >= 80:
-        g = "B"
-    elif d["mark"] >= 70:
-        g = "C"
-    elif d["mark"] >= 60:
-        g = "D"
-    else:
-        g = "F"
-    s = {"id": len(students) + 1, "name": d["name"], "mark": d["mark"], "grade": g}
-    students.append(s)
-    return jsonify(s), 201
+def add_student():
+    data = request.get_json(silent=True)
+    error = services.validate_student(data)
+    if error:
+        return jsonify({"error": error}), 400
+    return jsonify(services.create_student(data)), 201
 
-@app.route("/students/<int:i>", methods=["PUT"])
-def upd(i):
-    d = request.get_json()
-    if d["mark"] < 0 or d["mark"] > 100:
-        return jsonify({"error": "bad mark"}), 400
-    for s in students:
-        if s["id"] == i:
-            s["name"] = d["name"]
-            s["mark"] = d["mark"]
-            return jsonify(s), 200
-    return jsonify({"error": "not found"}), 404
+
+@app.route("/students/<int:student_id>", methods=["PUT"])
+def edit_student(student_id):
+    data = request.get_json(silent=True)
+    error = services.validate_student(data)
+    if error:
+        return jsonify({"error": error}), 400
+    student = services.update_student(student_id, data)
+    if student is None:
+        return jsonify({"error": "Student not found"}), 404
+    return jsonify(student), 200
+
+
+@app.route("/students/<int:student_id>", methods=["DELETE"])
+def remove_student(student_id):
+    if services.delete_student(student_id):
+        return jsonify({"message": "Student deleted"}), 200
+    return jsonify({"error": "Student not found"}), 404
+
+
+@app.route("/process")
+def process():
+    mode = request.args.get("mode", "sequential")
+    if mode not in VALID_MODES:
+        return jsonify({"error": "Mode must be sequential, threaded or async"}), 400
+    return jsonify(run_mode(mode)), 200
+
+
+if __name__ == "__main__":
+    app.run(debug=True)

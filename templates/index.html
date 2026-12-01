@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Student Management System</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 700px; margin: 30px auto; }
+    input { padding: 6px; margin-right: 6px; }
+    table { border-collapse: collapse; width: 100%; margin-top: 15px; }
+    th, td { border: 1px solid #999; padding: 6px; text-align: left; }
+    #msg { color: #b00020; }
+  </style>
+</head>
+<body>
+  <h2>Student Management System</h2>
+  <input id="name" placeholder="Name">
+  <input id="mark" type="number" placeholder="Mark (0-100)">
+  <button onclick="saveStudent()">Save</button>
+  <p id="msg"></p>
+  <table>
+    <thead><tr><th>ID</th><th>Name</th><th>Mark</th><th>Actions</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <script>
+    let students = [];
+    let editId = null;
+
+    function esc(t) {
+      return String(t).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+    }
+
+    async function loadStudents() {
+      const res = await fetch("/students");
+      students = await res.json();
+      document.getElementById("rows").innerHTML = students.map(s =>
+        "<tr><td>" + s.id + "</td><td>" + esc(s.name) + "</td><td>" + s.mark + "</td><td>" +
+        "<button onclick='editStudent(" + s.id + ")'>Edit</button> " +
+        "<button onclick='deleteStudent(" + s.id + ")'>Delete</button></td></tr>"
+      ).join("");
+    }
+
+    async function saveStudent() {
+      const body = {
+        name: document.getElementById("name").value,
+        mark: Number(document.getElementById("mark").value)
+      };
+      const url = editId ? "/students/" + editId : "/students";
+      const res = await fetch(url, {
+        method: editId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      document.getElementById("msg").textContent = res.ok ? "" : data.error;
+      if (res.ok) {
+        editId = null;
+        document.getElementById("name").value = "";
+        document.getElementById("mark").value = "";
+        loadStudents();
+      }
+    }
+
+    function editStudent(id) {
+      const s = students.find(x => x.id === id);
+      editId = id;
+      document.getElementById("name").value = s.name;
+      document.getElementById("mark").value = s.mark;
+    }
+
+    async function deleteStudent(id) {
+      await fetch("/students/" + id, { method: "DELETE" });
+      loadStudents();
+    }
+
+    loadStudents();
+  </script>
+</body>
+</html>
